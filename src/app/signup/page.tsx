@@ -46,6 +46,16 @@ export default function SignupPage() {
   }, [resendCooldown]);
 
   useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setGoogleLoading(false);
+      }
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
+
+  useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       return;

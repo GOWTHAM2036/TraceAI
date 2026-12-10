@@ -84,51 +84,56 @@ export default function AuthCallbackPage() {
       );
 
       try {
-        const {
-          data: { session: initialSession },
-          error: initialSessionError,
-        } = await supabase.auth.getSession();
+        const isOtpFlow = Boolean(
+          tokenHash && rawType && VALID_OTP_TYPES.has(rawType as EmailOtpType)
+        );
 
-        if (!initialSession) {
-          if (initialSessionError) {
+        let initialSession = null;
+        if (isOtpFlow && tokenHash && rawType) {
+          const { error: verifyError } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: rawType as EmailOtpType,
+          });
+          if (verifyError) {
             if (active) {
               setError(
-                initialSessionError.message ||
-                  "Could not complete authentication. Please try signing in again."
+                verifyError.message ||
+                  "This verification link is invalid or has expired."
               );
             }
             return;
           }
+        } else {
+          const {
+            data: { session: existingSession },
+            error: initialSessionError,
+          } = await supabase.auth.getSession();
 
-          if (code) {
-            const { error: exchangeError } =
-              await supabase.auth.exchangeCodeForSession(code);
-            if (exchangeError) {
+          initialSession = existingSession;
+
+          if (!initialSession) {
+            if (initialSessionError) {
               if (active) {
                 setError(
-                  exchangeError.message ||
-                    "This sign-in link is invalid or has expired."
+                  initialSessionError.message ||
+                    "Could not complete authentication. Please try signing in again."
                 );
               }
               return;
             }
-          } else if (
-            tokenHash &&
-            rawType &&
-            VALID_OTP_TYPES.has(rawType as EmailOtpType)
-          ) {
-            const { error: verifyError } = await supabase.auth.verifyOtp({
-              token_hash: tokenHash,
-              type: rawType as EmailOtpType,
-            });
-            if (verifyError) {
-              if (active) {
-                setError(
-                  verifyError.message ||
-                    "This verification link is invalid or has expired."
-                );
+
+            if (code) {
+              const { error: exchangeError } =
+                await supabase.auth.exchangeCodeForSession(code);
+              if (exchangeError) {
+                if (active) {
+                  setError(
+                    exchangeError.message ||
+                      "This sign-in link is invalid or has expired."
+                  );
+                }
+                return;
               }
-              return;
             }
           }
         }

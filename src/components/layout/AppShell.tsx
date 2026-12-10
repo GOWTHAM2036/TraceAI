@@ -267,6 +267,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const displayName =
     (currentUser?.user_metadata?.full_name as string | undefined)?.trim() ||
+    (currentUser?.user_metadata?.name as string | undefined)?.trim() ||
     currentUser?.email?.split("@")[0] ||
     "TraceAI User";
 

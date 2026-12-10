@@ -28,16 +28,29 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [error, setError] = useState<string | null>(
-    () =>
-      searchParams.get("error_description") ||
-      searchParams.get("error") ||
-      null
-  );
+  const [error, setError] = useState<string | null>(() => {
+    const raw =
+      searchParams.get("error_description") || searchParams.get("error");
+    if (!raw) return null;
+    if (raw === "access_denied") {
+      return "Google sign-in was cancelled. You can try again or sign in with your email and password.";
+    }
+    return raw;
+  });
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setGoogleLoading(false);
+      }
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
