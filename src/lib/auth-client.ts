@@ -61,3 +61,40 @@ export async function signOutUser(): Promise<void> {
   }
   await syncServerSessionCookie(null);
 }
+
+export interface FormattedAuthError {
+  message: string;
+  isRateLimit: boolean;
+  retryAfterSeconds?: number;
+}
+
+export function formatSupabaseAuthError(err: {
+  message?: string;
+  status?: number;
+  code?: string;
+}): FormattedAuthError {
+  const raw = err.message ?? "Authentication request failed.";
+  const lower = raw.toLowerCase();
+  const isRateLimit =
+    err.status === 429 ||
+    err.code === "over_email_send_rate_limit" ||
+    lower.includes("rate limit") ||
+    lower.includes("too many requests") ||
+    lower.includes("only request this after");
+
+  if (isRateLimit) {
+    const secMatch = lower.match(/after\s+(\d+)\s+second/);
+    const retryAfterSeconds = secMatch ? Number(secMatch[1]) : 60;
+    return {
+      message:
+        "Verification email rate limit reached. Supabase limits outgoing emails per hour on the default mail server — please wait before requesting another email, or check your spam folder.",
+      isRateLimit: true,
+      retryAfterSeconds,
+    };
+  }
+
+  return {
+    message: raw,
+    isRateLimit: false,
+  };
+}

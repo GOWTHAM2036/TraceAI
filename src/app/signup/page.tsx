@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
-import { getAuthCallbackUrl, syncServerSessionCookie } from "@/lib/auth-client";
+import {
+  formatSupabaseAuthError,
+  getAuthCallbackUrl,
+  syncServerSessionCookie,
+} from "@/lib/auth-client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function SignupPage() {
@@ -22,9 +26,21 @@ export default function SignupPage() {
     null
   );
   const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [existingAccountEmail, setExistingAccountEmail] = useState<
+    string | null
+  >(null);
   const [checkingSession, setCheckingSession] = useState(() =>
     Boolean(getSupabaseBrowserClient())
   );
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -77,6 +93,8 @@ export default function SignupPage() {
     }
 
     setLoading(true);
+    setExistingAccountEmail(null);
+    setResendMessage(null);
     try {
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: trimmedEmail,
@@ -90,7 +108,11 @@ export default function SignupPage() {
       });
 
       if (signUpError) {
-        setError(signUpError.message);
+        const formatted = formatSupabaseAuthError(signUpError);
+        setError(formatted.message);
+        if (formatted.retryAfterSeconds) {
+          setResendCooldown(formatted.retryAfterSeconds);
+        }
         return;
       }
 
@@ -100,8 +122,23 @@ export default function SignupPage() {
         return;
       }
 
-      // Email confirmation required
+      // When an email already exists and is verified, Supabase returns identities: []
+      // and does NOT send a confirmation email.
+      if (
+        data.user &&
+        Array.isArray(data.user.identities) &&
+        data.user.identities.length === 0
+      ) {
+        setExistingAccountEmail(trimmedEmail);
+        setError(
+          "An account with this email is already registered and verified. Please sign in or reset your password."
+        );
+        return;
+      }
+
+      // Email confirmation required and dispatched
       setVerificationEmail(trimmedEmail);
+      setResendCooldown(60);
     } catch {
       setError("Unable to create your account right now. Please try again.");
     } finally {
@@ -110,7 +147,7 @@ export default function SignupPage() {
   };
 
   const handleResendVerification = async () => {
-    if (!verificationEmail) return;
+    if (!verificationEmail || resendCooldown > 0) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
 
@@ -126,10 +163,21 @@ export default function SignupPage() {
         },
       });
       if (resendError) {
-        setError(resendError.message);
+        const formatted = formatSupabaseAuthError(resendError);
+        setError(formatted.message);
+        setResendMessage(null);
+        if (formatted.retryAfterSeconds) {
+          setResendCooldown(formatted.retryAfterSeconds);
+        }
       } else {
-        setResendMessage("Verification email sent. Please check your inbox.");
+        setResendMessage(
+          "Verification email sent. Please check your inbox and spam folder."
+        );
+        setResendCooldown(60);
       }
+    } catch {
+      setResendMessage(null);
+      setError("Unable to resend verification email. Please try again.");
     } finally {
       setResending(false);
     }
@@ -190,13 +238,17 @@ export default function SignupPage() {
             <button
               type="button"
               onClick={() => void handleResendVerification()}
-              disabled={resending}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-medium text-[#18181B] transition-colors hover:bg-zinc-50 disabled:opacity-60"
+              disabled={resending || resendCooldown > 0}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-medium text-[#18181B] transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {resending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : null}
-              <span>Resend verification email</span>
+              <span>
+                {resendCooldown > 0
+                  ? `Resend available in ${resendCooldown}s`
+                  : "Resend verification email"}
+              </span>
             </button>
             <Link
               href="/login"
@@ -211,13 +263,31 @@ export default function SignupPage() {
           {error ? (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+              className="space-y-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
             >
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <span>{error}</span>
+              <div className="flex items-start gap-2.5">
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{error}</span>
+              </div>
+              {existingAccountEmail ? (
+                <div className="flex items-center gap-3 pl-6">
+                  <Link
+                    href="/login"
+                    className="font-medium text-red-800 underline underline-offset-2 hover:text-red-950"
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/forgot-password"
+                    className="font-medium text-red-800 underline underline-offset-2 hover:text-red-950"
+                  >
+                    Reset password
+                  </Link>
+                </div>
+              ) : null}
             </div>
           ) : null}
 

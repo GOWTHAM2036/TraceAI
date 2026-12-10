@@ -5,17 +5,21 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
-import { syncServerSessionCookie } from "@/lib/auth-client";
+import {
+  formatSupabaseAuthError,
+  getAuthCallbackUrl,
+  sanitizeRedirectPath,
+  syncServerSessionCookie,
+} from "@/lib/auth-client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawRedirect = searchParams.get("redirect");
-  const redirectTarget =
-    rawRedirect && rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")
-      ? rawRedirect
-      : "/dashboard";
+  const redirectTarget = sanitizeRedirectPath(
+    searchParams.get("redirect"),
+    "/dashboard"
+  );
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,6 +31,18 @@ function LoginForm() {
       searchParams.get("error") ||
       null
   );
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
   const [checkingSession, setCheckingSession] = useState(() =>
     Boolean(getSupabaseBrowserClient())
   );
@@ -81,6 +97,8 @@ function LoginForm() {
     }
 
     setLoading(true);
+    setUnverifiedEmail(null);
+    setResendNotice(null);
     try {
       const { data, error: signInError } =
         await supabase.auth.signInWithPassword({
@@ -90,11 +108,12 @@ function LoginForm() {
 
       if (signInError) {
         if (signInError.message.toLowerCase().includes("email not confirmed")) {
+          setUnverifiedEmail(trimmedEmail);
           setError(
-            "Your email address is not verified yet. Please check your inbox for the verification link."
+            "Your email address is not verified yet. Check your inbox or request a new verification link."
           );
         } else {
-          setError(signInError.message);
+          setError(formatSupabaseAuthError(signInError).message);
         }
         return;
       }
@@ -108,6 +127,42 @@ function LoginForm() {
       setError("Unable to sign in right now. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendFromLogin = async () => {
+    if (!unverifiedEmail || resendCooldown > 0) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    setResending(true);
+    setResendNotice(null);
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: "signup",
+        email: unverifiedEmail,
+        options: {
+          emailRedirectTo: getAuthCallbackUrl("/dashboard"),
+        },
+      });
+      if (resendError) {
+        const formatted = formatSupabaseAuthError(resendError);
+        setError(formatted.message);
+        setResendNotice(null);
+        if (formatted.retryAfterSeconds) {
+          setResendCooldown(formatted.retryAfterSeconds);
+        }
+      } else {
+        setResendNotice(
+          "Verification email sent. Please check your inbox and spam folder."
+        );
+        setResendCooldown(60);
+      }
+    } catch {
+      setResendNotice(null);
+      setError("Unable to resend verification email. Please try again.");
+    } finally {
+      setResending(false);
     }
   };
 
@@ -125,10 +180,31 @@ function LoginForm() {
       {error ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+          className="space-y-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          {unverifiedEmail ? (
+            <div className="pl-6">
+              <button
+                type="button"
+                onClick={() => void handleResendFromLogin()}
+                disabled={resending || resendCooldown > 0}
+                className="font-medium text-red-800 underline underline-offset-2 hover:text-red-950 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {resending
+                  ? "Sending..."
+                  : resendCooldown > 0
+                    ? `Resend available in ${resendCooldown}s`
+                    : "Resend verification email"}
+              </button>
+            </div>
+          ) : null}
+          {resendNotice ? (
+            <p className="pl-6 font-medium text-[#059669]">{resendNotice}</p>
+          ) : null}
         </div>
       ) : null}
 
