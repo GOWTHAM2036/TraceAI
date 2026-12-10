@@ -1,43 +1,41 @@
 # TraceAI — The Lost & Found Detective
 
-AI-powered lost-and-found investigation and matching platform built for the **Prompt Wars x NIAT-CDU** hackathon.
+An evidence-driven, AI-powered lost-and-found investigation and ownership verification platform built for **Prompt Wars x NIAT-CDU**.
+
+## Key Capabilities
+
+1. **Automatic Opposite-Type Matching (`/api/reports`, `/api/matches`, `src/lib/matching.ts`)**
+   - Automatically retrieves active opposite-type (`lost` <-> `found`) reports whenever a new report is submitted.
+   - Shortlists candidates deterministically using category, brand, color, location, temporal proximity, and distinctive feature overlap.
+   - Ranks shortlisted candidates via Gemini (`gemini-3.5-flash-lite`) semantic reasoning with timeouts, retries, and deterministic fallback.
+   - Persists unique match pairs in Supabase `potential_matches` and clearly distinguishes **AI Similarity Score (unverified)** from **Verified Ownership**.
+
+2. **Multimodal Photo Intelligence (`/api/reports/analyze-image`)**
+   - Validates image formats (`JPEG`, `PNG`, `WebP`) and upload sizes (<= 5 MB).
+   - Uses Gemini multimodal vision to extract strictly visible item characteristics without fabricating unobservable details.
+   - Detects potential sensitive information in photos (IDs, faces, phone numbers) and lets users review, edit, and apply extracted attributes before submission.
+
+3. **Intelligent Ownership Verification (`/api/verification/questions`, `/assess`, `/confirm`)**
+   - Generates targeted verification questions from item attributes and hidden `private_attributes`.
+   - Protects expected answers inside AES-256-GCM encrypted server tokens (`src/lib/privacy.ts`) — never exposed to claimants.
+   - Evaluates claimant answers with evidence-by-evidence alignment and **requires explicit human custodian confirmation** before marking any item as recovered or releasing contact/handover details.
+
+4. **AI Detective Workspace (`/detective`, `/api/detective/investigate`)**
+   - Displays actual execution stages, ranked candidate matches, **Matching Evidence**, **Conflicting Attributes**, **Missing Information**, and **Recommended Next Actions**.
+   - Persists and displays **Investigation History** from Supabase `investigations`.
+
+5. **Privacy, Duplicate Detection & Polish**
+   - Masks reporter contact details (`maskedContact`) and strips `private_attributes` from public list endpoints.
+   - Detects duplicate report submissions within 24 hours (`409 DUPLICATE_REPORT`).
+   - Features a custom SVG TraceAI logo, responsive collapsible sidebar, and a clearly labeled demonstration dataset.
 
 ## Tech Stack
 
-- **Framework:** Next.js (App Router) + TypeScript
+- **Framework:** Next.js 16 (App Router) + TypeScript
 - **Styling:** Tailwind CSS
 - **AI:** Google Gemini API (`@google/genai`, server-side only)
 - **Database & Storage:** Supabase (`@supabase/supabase-js`)
 - **Deployment:** Vercel
-
-## Directory Structure
-
-```text
-src/
-├── app/
-│   ├── api/
-│   │   ├── detective/investigate/route.ts   # Server-side Gemini investigation endpoint
-│   │   ├── health/route.ts                  # Service configuration & health check
-│   │   └── reports/route.ts                 # Lost/Found reports CRUD endpoint
-│   ├── detective/page.tsx                   # AI Detective workspace
-│   ├── my-reports/page.tsx                  # User's submitted reports
-│   ├── report-found/page.tsx                # Found item intake form
-│   ├── report-lost/page.tsx                 # Lost item intake form
-│   ├── globals.css
-│   ├── layout.tsx                           # Root layout with AppShell
-│   └── page.tsx                             # Dashboard overview
-├── components/
-│   ├── layout/AppShell.tsx                  # Responsive sidebar + mobile drawer
-│   ├── reports/ReportForm.tsx               # Shared lost/found report form
-│   └── ui/                                  # Button, Card, Badge, FormField, EmptyState, PageHeader
-├── lib/
-│   ├── constants.ts                         # Navigation & category constants
-│   ├── env.ts                               # Environment accessors & readiness checks
-│   ├── gemini/client.ts                     # Server-only Gemini client
-│   └── supabase/                            # Browser & server Supabase clients
-└── types/
-    └── traceai.ts                           # Core TypeScript domain models
-```
 
 ## Getting Started
 
@@ -62,25 +60,17 @@ Required variables:
 - `GEMINI_API_KEY` (server-only, never prefix with `NEXT_PUBLIC_`)
 - `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`)
 
-### 3. Run Locally
+### 3. Database Schema
 
-```bash
-npm run dev
-```
+Run `supabase/schema.sql` in your Supabase Dashboard SQL Editor to provision `reports`, `potential_matches`, `investigations`, and `ownership_claims` with Row Level Security enabled.
 
-Open [http://localhost:3000](http://localhost:3000).
-
-### 4. Type Check, Lint & Build
+### 4. Type Check, Lint, Build & Run
 
 ```bash
 npm run typecheck
 npm run lint
 npm run build
+npm run dev
 ```
 
-## Vercel Deployment
-
-1. Push the repository to GitHub (public repository).
-2. Import the project in Vercel.
-3. Add all variables from `.env.example` in **Project Settings → Environment Variables**.
-4. Deploy.
+Open [http://localhost:3000](http://localhost:3000).

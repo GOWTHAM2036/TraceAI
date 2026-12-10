@@ -26,6 +26,18 @@ export interface ItemLocation {
   city?: string;
 }
 
+export interface VisualAnalysisResult {
+  title: string;
+  category: ItemCategory;
+  color: string;
+  brand: string;
+  visibleFeatures: string[];
+  summary: string;
+  privacyWarnings: string[];
+  confidenceNote: string;
+  modelUsed: string;
+}
+
 export interface BaseItemReport {
   id: string;
   reportType: ReportType;
@@ -35,10 +47,16 @@ export interface BaseItemReport {
   color?: string;
   brand?: string;
   distinctiveFeatures: string[];
+  visualAnalysis?: VisualAnalysisResult;
   location: ItemLocation;
   occurredAt: string;
   imageUrls: string[];
+  /** Masked contact for public display (e.g. a***@niat.edu) */
+  maskedContact?: string;
+  hasContact?: boolean;
+  /** Only populated in authorized server contexts, never in public list responses */
   reporterContact?: string;
+  hasPrivateClues?: boolean;
   status: ReportStatus;
   createdAt: string;
   updatedAt: string;
@@ -66,24 +84,65 @@ export interface CreateReportPayload {
   color?: string;
   brand?: string;
   distinctiveFeatures?: string[];
+  privateAttributes?: string[];
+  visualAnalysis?: VisualAnalysisResult;
   locationArea: string;
   locationLandmark?: string;
   occurredAt: string;
+  imageUrls?: string[];
   reporterContact?: string;
   handoverLocation?: string;
   rewardOffered?: string;
+  allowDuplicate?: boolean;
 }
 
 export interface PotentialMatch {
   id: string;
   lostItemId: string;
   foundItemId: string;
-  score: number; // 0 to 100
+  score: number; // 0 to 100 (AI similarity score, NOT verified ownership)
   confidence: MatchConfidence;
   matchedAttributes: string[];
+  conflictingAttributes: string[];
+  missingInformation: string[];
   reasoning: string;
+  recommendedAction?: string;
   status: MatchStatus;
   createdAt: string;
+}
+
+export interface MatchReportSummary {
+  id: string;
+  reportType: ReportType;
+  title: string;
+  description: string;
+  category: ItemCategory;
+  color?: string;
+  brand?: string;
+  distinctiveFeatures: string[];
+  location: ItemLocation;
+  occurredAt: string;
+  imageUrls: string[];
+  status: ReportStatus;
+  handoverLocation?: string;
+  maskedContact?: string;
+}
+
+export interface EnrichedPotentialMatch extends PotentialMatch {
+  lostItem?: MatchReportSummary;
+  foundItem?: MatchReportSummary;
+}
+
+export interface CreateReportResponse {
+  report: ItemReport;
+  matching: {
+    ran: boolean;
+    shortlistedCount: number;
+    matchesCreated: number;
+    topMatchScore: number | null;
+    matches: PotentialMatch[];
+    note?: string;
+  };
 }
 
 export interface InvestigationCandidate {
@@ -93,6 +152,8 @@ export interface InvestigationCandidate {
   confidence: MatchConfidence;
   matchingSignals: string[];
   discrepancies: string[];
+  missingInformation: string[];
+  recommendedAction?: string;
   rationale: string;
 }
 
@@ -105,6 +166,62 @@ export interface InvestigationResult {
   recommendedNextSteps: string[];
   modelUsed: string;
   createdAt: string;
+  stagesExecuted?: string[];
+}
+
+export interface VerificationQuestion {
+  id: string;
+  prompt: string;
+  hint?: string;
+}
+
+export interface VerificationChallengeResponse {
+  claimId: string;
+  foundReportId: string;
+  foundItemTitle: string;
+  challengeToken: string;
+  questions: VerificationQuestion[];
+  modelUsed: string;
+}
+
+export interface ClaimEvidenceItem {
+  questionId: string;
+  question: string;
+  claimantAnswer: string;
+  alignment: "match" | "partial" | "mismatch";
+  note: string;
+}
+
+export type ClaimVerdict =
+  | "likely_owner"
+  | "needs_human_review"
+  | "insufficient_evidence";
+
+export interface ClaimAssessmentResult {
+  claimId: string;
+  foundReportId: string;
+  lostReportId?: string;
+  matchId?: string;
+  claimantName: string;
+  assessmentScore: number;
+  verdict: ClaimVerdict;
+  summary: string;
+  evidenceBreakdown: ClaimEvidenceItem[];
+  requiresHumanConfirmation: true;
+  confirmationToken: string;
+  modelUsed: string;
+}
+
+export interface ClaimConfirmationResult {
+  claimId: string;
+  decision: "confirm_recovery" | "reject";
+  confirmedBy: string;
+  confirmedAt: string;
+  foundReportId: string;
+  lostReportId?: string;
+  matchId?: string;
+  handoverLocation?: string;
+  releasedContact?: string;
 }
 
 export interface ServiceHealth {
