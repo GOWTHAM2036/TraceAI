@@ -5,10 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 import {
   formatSupabaseAuthError,
   getAuthCallbackUrl,
   sanitizeRedirectPath,
+  signInWithGoogle,
   syncServerSessionCookie,
 } from "@/lib/auth-client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -25,6 +27,7 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(
     () =>
       searchParams.get("error_description") ||
@@ -130,6 +133,18 @@ function LoginForm() {
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setUnverifiedEmail(null);
+    setResendNotice(null);
+    setGoogleLoading(true);
+    const { error: googleError } = await signInWithGoogle(redirectTarget);
+    if (googleError) {
+      setError(googleError);
+      setGoogleLoading(false);
+    }
+  };
+
   const handleResendFromLogin = async () => {
     if (!unverifiedEmail || resendCooldown > 0) return;
     const supabase = getSupabaseBrowserClient();
@@ -208,6 +223,20 @@ function LoginForm() {
         </div>
       ) : null}
 
+      <GoogleAuthButton
+        onClick={() => void handleGoogleSignIn()}
+        loading={googleLoading}
+        disabled={loading}
+      />
+
+      <div className="relative flex items-center py-1">
+        <div className="grow border-t border-[#E4E4E7]" />
+        <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
+          or continue with email
+        </span>
+        <div className="grow border-t border-[#E4E4E7]" />
+      </div>
+
       <div>
         <label
           htmlFor="login-email"
@@ -270,7 +299,7 @@ function LoginForm() {
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || googleLoading}
         className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#18181B] px-4 py-2.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18181B] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {loading ? (

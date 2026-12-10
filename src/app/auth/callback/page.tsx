@@ -42,66 +42,103 @@ export default function AuthCallbackPage() {
         window.location.hash.replace(/^#/, "")
       );
 
+      const urlErrorCode =
+        searchParams.get("error") ?? hashParams.get("error");
       const urlError =
         searchParams.get("error_description") ??
         hashParams.get("error_description") ??
-        searchParams.get("error") ??
-        hashParams.get("error");
+        urlErrorCode;
+
+      const rawType = searchParams.get("type") ?? hashParams.get("type");
+      const tokenHash = searchParams.get("token_hash");
 
       if (urlError) {
         if (active) {
-          setError(
-            `${urlError}. Please request a new verification or reset link.`
-          );
+          const lower = urlError.toLowerCase();
+          if (
+            urlErrorCode === "access_denied" ||
+            lower.includes("cancel") ||
+            lower.includes("denied")
+          ) {
+            setError(
+              "Google sign-in was cancelled. You can try again or sign in with your email and password."
+            );
+          } else if (
+            tokenHash ||
+            (rawType && VALID_OTP_TYPES.has(rawType as EmailOtpType))
+          ) {
+            setError(
+              `${urlError}. Please request a new verification or reset link.`
+            );
+          } else {
+            setError(`${urlError}. Please try signing in again.`);
+          }
         }
         return;
       }
 
       const code = searchParams.get("code");
-      const tokenHash = searchParams.get("token_hash");
-      const rawType = searchParams.get("type") ?? hashParams.get("type");
       const nextPath = sanitizeRedirectPath(
         searchParams.get("next"),
         rawType === "recovery" ? "/reset-password" : "/dashboard"
       );
 
       try {
-        if (code) {
-          const { error: exchangeError } =
-            await supabase.auth.exchangeCodeForSession(code);
-          if (exchangeError) {
+        const {
+          data: { session: initialSession },
+          error: initialSessionError,
+        } = await supabase.auth.getSession();
+
+        if (!initialSession) {
+          if (initialSessionError) {
             if (active) {
               setError(
-                exchangeError.message ||
-                  "This verification link is invalid or has expired."
+                initialSessionError.message ||
+                  "Could not complete authentication. Please try signing in again."
               );
             }
             return;
           }
-        } else if (
-          tokenHash &&
-          rawType &&
-          VALID_OTP_TYPES.has(rawType as EmailOtpType)
-        ) {
-          const { error: verifyError } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type: rawType as EmailOtpType,
-          });
-          if (verifyError) {
-            if (active) {
-              setError(
-                verifyError.message ||
-                  "This verification link is invalid or has expired."
-              );
+
+          if (code) {
+            const { error: exchangeError } =
+              await supabase.auth.exchangeCodeForSession(code);
+            if (exchangeError) {
+              if (active) {
+                setError(
+                  exchangeError.message ||
+                    "This sign-in link is invalid or has expired."
+                );
+              }
+              return;
             }
-            return;
+          } else if (
+            tokenHash &&
+            rawType &&
+            VALID_OTP_TYPES.has(rawType as EmailOtpType)
+          ) {
+            const { error: verifyError } = await supabase.auth.verifyOtp({
+              token_hash: tokenHash,
+              type: rawType as EmailOtpType,
+            });
+            if (verifyError) {
+              if (active) {
+                setError(
+                  verifyError.message ||
+                    "This verification link is invalid or has expired."
+                );
+              }
+              return;
+            }
           }
         }
 
         const {
           data: { session },
           error: sessionError,
-        } = await supabase.auth.getSession();
+        } = initialSession
+          ? { data: { session: initialSession }, error: null }
+          : await supabase.auth.getSession();
 
         if (sessionError || !session?.access_token) {
           if (active) {
@@ -140,7 +177,7 @@ export default function AuthCallbackPage() {
 
   return (
     <AuthSplitLayout
-      title={error ? "Verification link issue" : "Completing sign-in"}
+      title={error ? "Authentication issue" : "Completing sign-in"}
       subtitle={
         error
           ? "We could not complete your authentication request."

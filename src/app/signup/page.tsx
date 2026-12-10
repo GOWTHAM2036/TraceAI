@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 import {
   formatSupabaseAuthError,
   getAuthCallbackUrl,
+  signInWithGoogle,
   syncServerSessionCookie,
 } from "@/lib/auth-client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -20,6 +22,7 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [verificationEmail, setVerificationEmail] = useState<string | null>(
@@ -143,6 +146,18 @@ export default function SignupPage() {
       setError("Unable to create your account right now. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setExistingAccountEmail(null);
+    setResendMessage(null);
+    setGoogleLoading(true);
+    const { error: googleError } = await signInWithGoogle("/dashboard");
+    if (googleError) {
+      setError(googleError);
+      setGoogleLoading(false);
     }
   };
 
@@ -291,6 +306,20 @@ export default function SignupPage() {
             </div>
           ) : null}
 
+          <GoogleAuthButton
+            onClick={() => void handleGoogleSignIn()}
+            loading={googleLoading}
+            disabled={loading}
+          />
+
+          <div className="relative flex items-center py-1">
+            <div className="grow border-t border-[#E4E4E7]" />
+            <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
+              or continue with email
+            </span>
+            <div className="grow border-t border-[#E4E4E7]" />
+          </div>
+
           <div>
             <label
               htmlFor="signup-name"
@@ -365,7 +394,7 @@ export default function SignupPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || googleLoading}
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#4F46E5] px-4 py-2.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-[#4338CA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F46E5] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? (

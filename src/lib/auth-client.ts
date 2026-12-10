@@ -54,6 +54,41 @@ export async function syncServerSessionCookie(
   }
 }
 
+export async function signInWithGoogle(
+  nextPath = "/dashboard"
+): Promise<{ error: string | null }> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    return {
+      error:
+        "Authentication is not configured. Please check Supabase environment variables.",
+    };
+  }
+
+  try {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: getAuthCallbackUrl(nextPath),
+        scopes: "openid email profile",
+        queryParams: {
+          prompt: "select_account",
+        },
+      },
+    });
+
+    if (error) {
+      return { error: formatSupabaseAuthError(error).message };
+    }
+
+    return { error: null };
+  } catch {
+    return {
+      error: "Unable to start Google sign-in right now. Please try again.",
+    };
+  }
+}
+
 export async function signOutUser(): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (supabase) {

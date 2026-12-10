@@ -14,7 +14,14 @@ export function getSupabaseBrowserClient(): SupabaseClient | null {
 
   if (!browserClient) {
     const { supabaseUrl, supabaseAnonKey } = getPublicEnv();
-    browserClient = createClient(supabaseUrl, supabaseAnonKey);
+    browserClient = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        flowType: "pkce",
+        detectSessionInUrl: true,
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    });
   }
 
   return browserClient;
