@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
-import { syncServerSessionCookie } from "@/lib/auth-client";
+import { getAuthCallbackUrl, syncServerSessionCookie } from "@/lib/auth-client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function SignupPage() {
@@ -78,9 +78,6 @@ export default function SignupPage() {
 
     setLoading(true);
     try {
-      const origin =
-        typeof window !== "undefined" ? window.location.origin : "";
-
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: trimmedEmail,
         password,
@@ -88,7 +85,7 @@ export default function SignupPage() {
           data: {
             full_name: trimmedName,
           },
-          emailRedirectTo: origin ? `${origin}/dashboard` : undefined,
+          emailRedirectTo: getAuthCallbackUrl("/dashboard"),
         },
       });
 
@@ -121,13 +118,11 @@ export default function SignupPage() {
     setResendMessage(null);
     setError(null);
     try {
-      const origin =
-        typeof window !== "undefined" ? window.location.origin : "";
       const { error: resendError } = await supabase.auth.resend({
         type: "signup",
         email: verificationEmail,
         options: {
-          emailRedirectTo: origin ? `${origin}/dashboard` : undefined,
+          emailRedirectTo: getAuthCallbackUrl("/dashboard"),
         },
       });
       if (resendError) {
