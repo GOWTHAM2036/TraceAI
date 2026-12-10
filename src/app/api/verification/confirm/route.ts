@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { verifyPayloadToken } from "@/lib/privacy";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { ApiResponse, ClaimConfirmationResult } from "@/types/traceai";
@@ -14,6 +15,17 @@ interface ConfirmationTokenPayload {
 }
 
 export async function POST(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/auth";
 import {
   mapDbMatchRow,
   runAutomaticMatchingForReport,
@@ -55,7 +56,18 @@ function toMatchReportSummary(row: DbReportBrief): MatchReportSummary {
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(
@@ -136,6 +148,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(
@@ -211,6 +234,17 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(

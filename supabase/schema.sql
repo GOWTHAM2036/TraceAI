@@ -29,8 +29,10 @@ create table if not exists public.reports (
 
 alter table public.reports add column if not exists private_attributes text[] not null default '{}';
 alter table public.reports add column if not exists visual_analysis jsonb;
+alter table public.reports add column if not exists user_id uuid references auth.users(id) on delete set null;
 
 create index if not exists idx_reports_type_status on public.reports (report_type, status, created_at desc);
+create index if not exists idx_reports_user_id on public.reports (user_id);
 
 create table if not exists public.potential_matches (
   id uuid primary key default gen_random_uuid(),

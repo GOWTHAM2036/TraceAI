@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { isGeminiConfigured } from "@/lib/env";
 import {
   generateVerificationQuestions,
@@ -58,6 +59,17 @@ function buildFallbackQuestions(
 }
 
 export async function POST(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(

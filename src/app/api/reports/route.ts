@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { ITEM_CATEGORIES } from "@/lib/constants";
 import { getServerEnv } from "@/lib/env";
 import {
@@ -38,6 +39,7 @@ interface DbReportRow {
   handover_location?: string | null;
   is_held_safely?: boolean | null;
   status: ReportStatus;
+  user_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -121,7 +123,18 @@ function normalizeForDuplicateCheck(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "").trim();
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -171,6 +184,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required to submit reports." },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -349,6 +373,7 @@ export async function POST(request: Request) {
 
     const extendedInsert = {
       ...baseInsert,
+      user_id: user?.id ?? null,
       private_attributes: Array.isArray(payload.privateAttributes)
         ? payload.privateAttributes.map((s) => String(s).trim()).filter(Boolean)
         : [],
@@ -364,10 +389,11 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
-      // Graceful fallback if live Supabase table hasn't had private_attributes / visual_analysis columns migrated yet
+      // Graceful fallback if live Supabase table hasn't had private_attributes / visual_analysis / user_id columns migrated yet
       if (
         error.message.includes("private_attributes") ||
         error.message.includes("visual_analysis") ||
+        error.message.includes("user_id") ||
         error.code === "42703" ||
         error.code === "PGRST204"
       ) {
@@ -466,6 +492,17 @@ const VALID_STATUSES = new Set<ReportStatus>([
 ]);
 
 export async function PATCH(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required to update reports." },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -527,6 +564,30 @@ export async function PATCH(request: Request) {
   }
 
   try {
+    const { data: existingRow } = await supabase
+      .from("reports")
+      .select("id, user_id")
+      .eq("id", payload.id.trim())
+      .maybeSingle();
+
+    if (
+      existingRow &&
+      existingRow.user_id &&
+      user &&
+      existingRow.user_id !== user.id
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "FORBIDDEN",
+            message: "You can only modify your own reports.",
+          },
+        },
+        { status: 403 }
+      );
+    }
+
     const { data, error } = await supabase
       .from("reports")
       .update({ status: payload.status, updated_at: new Date().toISOString() })

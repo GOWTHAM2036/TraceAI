@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { isGeminiConfigured } from "@/lib/env";
 import { analyzeItemImage } from "@/lib/gemini/client";
 import type {
@@ -17,6 +18,17 @@ const ALLOWED_MIME_TYPES = new Set([
 const MAX_BASE64_LENGTH = 4_200_000; // ~3 MB binary
 
 export async function POST(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   if (!isGeminiConfigured()) {
     return NextResponse.json(
       {

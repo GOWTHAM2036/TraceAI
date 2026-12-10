@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { Type } from "@google/genai";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { ITEM_CATEGORIES } from "@/lib/constants";
 import { getServerEnv, isGeminiConfigured } from "@/lib/env";
 import { createGeminiClient } from "@/lib/gemini/client";
@@ -117,6 +118,17 @@ function fallbackParseSentence(sentence: string): AutoFillFields {
 }
 
 export async function POST(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   let body: { sentence?: string; reportType?: "lost" | "found" };
   try {
     body = (await request.json()) as {

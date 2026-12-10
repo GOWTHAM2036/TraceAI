@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { isGeminiConfigured } from "@/lib/env";
 import {
   runSemanticMatchAnalysis,
@@ -21,7 +22,18 @@ interface InvestigateRequestBody {
   candidates?: MatchCandidateInput[];
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json({ success: true, data: [] } satisfies ApiResponse<
@@ -71,6 +83,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const { user, configured } = await getAuthenticatedUser(request);
+  if (configured && !user) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Authentication is required." },
+      },
+      { status: 401 }
+    );
+  }
+
   if (!isGeminiConfigured()) {
     const body: ApiResponse<null> = {
       success: false,

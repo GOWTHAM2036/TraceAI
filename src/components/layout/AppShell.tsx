@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -10,10 +10,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { User } from "@supabase/supabase-js";
 import {
   FileSearch,
   FolderKanban,
   LayoutDashboard,
+  LogOut,
   Menu,
   PackageCheck,
   PanelLeftClose,
@@ -22,15 +24,33 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { signOutUser, syncServerSessionCookie } from "@/lib/auth-client";
 import { NAV_ITEMS } from "@/lib/constants";
 import {
   fetchMatches,
   fetchReportsWithFallback,
   REPORTS_UPDATED_EVENT,
 } from "@/lib/reports-client";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { TraceAILogoMark } from "@/components/layout/TraceAILogo";
+
+const PUBLIC_ROUTES = new Set([
+  "/",
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/privacy",
+]);
+
+function isPublicRoute(pathname: string): boolean {
+  if (PUBLIC_ROUTES.has(pathname)) return true;
+  if (pathname.startsWith("/auth/")) return true;
+  return false;
+}
 
 const NAV_ICONS: Record<string, ReactNode> = {
-  "/": <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />,
+  "/dashboard": <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />,
   "/report-lost": <FileSearch className="h-4 w-4 shrink-0" aria-hidden="true" />,
   "/report-found": <PackageCheck className="h-4 w-4 shrink-0" aria-hidden="true" />,
   "/detective": <SearchCode className="h-4 w-4 shrink-0" aria-hidden="true" />,
@@ -43,42 +63,18 @@ interface PillStyle {
   ready: boolean;
 }
 
-function TraceAILogoMark() {
-  return (
-    <svg
-      width="28"
-      height="28"
-      viewBox="0 0 28 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect width="28" height="28" rx="7" fill="#18181B" />
-      <circle
-        cx="12.5"
-        cy="12.5"
-        r="5.25"
-        stroke="#FFFFFF"
-        strokeWidth="1.75"
-      />
-      <circle cx="12.5" cy="12.5" r="1.75" fill="#6366F1" />
-      <path
-        d="M16.5 16.5L21 21"
-        stroke="#FFFFFF"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const isPublic = isPublicRoute(pathname);
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [reportCount, setReportCount] = useState(0);
   const [matchCount, setMatchCount] = useState(0);
+  const [authChecked, setAuthChecked] = useState(() => !getSupabaseBrowserClient());
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
   const desktopNavRef = useRef<HTMLElement | null>(null);
   const desktopLinkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
@@ -88,21 +84,89 @@ export function AppShell({ children }: { children: ReactNode }) {
     ready: false,
   });
 
+  useEffect(() => {
+    if (isPublic) {
+      return;
+    }
+
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      return;
+    }
+
+    let active = true;
+
+    const verifySession = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!active) return;
+
+        const session = data.session;
+        if (!session) {
+          await syncServerSessionCookie(null);
+          router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
+          return;
+        }
+
+        await syncServerSessionCookie(session.access_token);
+        if (!active) return;
+        setCurrentUser(session.user);
+        setAuthChecked(true);
+      } catch {
+        if (!active) return;
+        router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
+      }
+    };
+
+    void verifySession();
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        if (!active) return;
+        if (event === "SIGNED_OUT" || !session) {
+          setCurrentUser(null);
+          await syncServerSessionCookie(null);
+          router.replace("/login");
+          return;
+        }
+        if (
+          event === "SIGNED_IN" ||
+          event === "TOKEN_REFRESHED" ||
+          event === "USER_UPDATED"
+        ) {
+          await syncServerSessionCookie(session.access_token);
+          if (!active) return;
+          setCurrentUser(session.user);
+          setAuthChecked(true);
+        }
+      }
+    );
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [isPublic, pathname, router]);
+
   const syncCounts = useCallback(async () => {
+    if (isPublic || !authChecked) return;
     const [{ reports }, matches] = await Promise.all([
       fetchReportsWithFallback(),
       fetchMatches(),
     ]);
     setReportCount(reports.length);
-    const pendingMatches = matches.filter((m) => m.status === "pending_review").length;
+    const pendingMatches = matches.filter(
+      (m) => m.status === "pending_review"
+    ).length;
     setMatchCount(
       pendingMatches > 0
         ? pendingMatches
         : reports.filter((r) => r.status === "matched").length
     );
-  }, []);
+  }, [authChecked, isPublic]);
 
   useEffect(() => {
+    if (isPublic || !authChecked) return;
     const timer = window.setTimeout(() => {
       void syncCounts();
     }, 0);
@@ -114,7 +178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       window.removeEventListener(REPORTS_UPDATED_EVENT, handler);
     };
-  }, [syncCounts]);
+  }, [authChecked, isPublic, syncCounts]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -126,13 +190,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [mobileOpen]);
 
   const activeHref =
-    NAV_ITEMS.find((item) =>
-      item.href === "/"
-        ? pathname === "/"
-        : pathname === item.href || pathname.startsWith(`${item.href}/`)
-    )?.href ?? "/";
+    NAV_ITEMS.find(
+      (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+    )?.href ?? "/dashboard";
 
   useLayoutEffect(() => {
+    if (isPublic || !authChecked) return;
     const navEl = desktopNavRef.current;
     const activeEl = desktopLinkRefs.current[activeHref];
     if (!navEl || !activeEl) return;
@@ -147,7 +210,40 @@ export function AppShell({ children }: { children: ReactNode }) {
 
     const raf = window.requestAnimationFrame(updatePill);
     return () => window.cancelAnimationFrame(raf);
-  }, [activeHref, collapsed]);
+  }, [activeHref, authChecked, collapsed, isPublic]);
+
+  const handleLogout = async () => {
+    setSigningOut(true);
+    try {
+      await signOutUser();
+      router.replace("/login");
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  if (isPublic) {
+    return <>{children}</>;
+  }
+
+  if (!authChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAFAFA] px-4">
+        <div className="flex items-center gap-3 rounded-lg border border-[#E4E4E7] bg-white px-4 py-3 text-sm text-[#71717A] shadow-xs">
+          <span
+            className="h-4 w-4 animate-spin rounded-full border-2 border-[#E4E4E7] border-t-[#4F46E5]"
+            aria-hidden="true"
+          />
+          <span>Verifying session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  const displayName =
+    (currentUser?.user_metadata?.full_name as string | undefined)?.trim() ||
+    currentUser?.email?.split("@")[0] ||
+    "TraceAI User";
 
   const renderNavContent = (isDesktop: boolean) => {
     const isCompact = isDesktop && collapsed;
@@ -287,7 +383,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const renderBrand = (isCompact = false) => (
     <Link
-      href="/"
+      href="/dashboard"
       className="flex min-w-0 items-center gap-2.5"
       onClick={() => setMobileOpen(false)}
       title={isCompact ? "TraceAI" : undefined}
@@ -306,21 +402,50 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   const renderFooter = (isCompact = false) => (
-    <div className="border-t border-[#E5E7EB] px-4 py-4">
-      <div
-        className={`overflow-hidden whitespace-nowrap transition-all duration-200 ${
-          isCompact
-            ? "pointer-events-none -translate-x-2 opacity-0"
-            : "translate-x-0 opacity-100"
-        }`}
-      >
-        <p className="text-[11px] font-medium text-zinc-600">
-          Lost &amp; Found Detective
-        </p>
-        <p className="mt-0.5 text-[11px] text-zinc-400">
-          Prompt Wars &times; NIAT-CDU
-        </p>
-      </div>
+    <div className="border-t border-[#E5E7EB] px-3 py-3">
+      {currentUser ? (
+        <div
+          className={`flex items-center ${
+            isCompact ? "justify-center" : "justify-between gap-2 px-1"
+          }`}
+        >
+          {!isCompact ? (
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-zinc-900">
+                {displayName}
+              </p>
+              <p className="truncate text-[11px] text-zinc-500">
+                {currentUser.email}
+              </p>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            disabled={signingOut}
+            title="Log out"
+            aria-label="Log out"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-50"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <div
+          className={`overflow-hidden whitespace-nowrap px-1 transition-all duration-200 ${
+            isCompact
+              ? "pointer-events-none -translate-x-2 opacity-0"
+              : "translate-x-0 opacity-100"
+          }`}
+        >
+          <p className="text-[11px] font-medium text-zinc-600">
+            Lost &amp; Found Detective
+          </p>
+          <p className="mt-0.5 text-[11px] text-zinc-400">
+            Prompt Wars &times; NIAT-CDU
+          </p>
+        </div>
+      )}
     </div>
   );
 
