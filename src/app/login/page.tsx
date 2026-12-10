@@ -21,7 +21,12 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    () =>
+      searchParams.get("error_description") ||
+      searchParams.get("error") ||
+      null
+  );
   const [checkingSession, setCheckingSession] = useState(() =>
     Boolean(getSupabaseBrowserClient())
   );
@@ -39,6 +44,11 @@ function LoginForm() {
         await syncServerSessionCookie(data.session.access_token);
         router.replace(redirectTarget);
         return;
+      }
+      if (typeof window !== "undefined" && window.location.hash) {
+        const hp = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+        const hashErr = hp.get("error_description") || hp.get("error");
+        if (hashErr) setError(hashErr);
       }
       setCheckingSession(false);
     });

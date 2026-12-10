@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { syncServerSessionCookie } from "@/lib/auth-client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export default function ResetPasswordPage() {
@@ -15,6 +16,59 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [checkingRecovery, setCheckingRecovery] = useState(() =>
+    Boolean(getSupabaseBrowserClient())
+  );
+  const [hasRecoverySession, setHasRecoverySession] = useState(false);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let active = true;
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (!active) return;
+        if (
+          (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") &&
+          session
+        ) {
+          setHasRecoverySession(true);
+          setCheckingRecovery(false);
+        }
+      }
+    );
+
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      if (typeof window !== "undefined") {
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(
+          window.location.hash.replace(/^#/, "")
+        );
+        const urlError =
+          searchParams.get("error_description") ||
+          hashParams.get("error_description") ||
+          searchParams.get("error") ||
+          hashParams.get("error");
+        if (urlError) {
+          setError(urlError);
+          setCheckingRecovery(false);
+          return;
+        }
+      }
+      if (data.session) {
+        setHasRecoverySession(true);
+      }
+      setCheckingRecovery(false);
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -44,10 +98,14 @@ export default function ResetPasswordPage() {
         setError(updateError.message);
         return;
       }
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData.session) {
+        await syncServerSessionCookie(sessionData.session.access_token);
+      }
       setSuccess(true);
       window.setTimeout(() => {
         router.replace("/dashboard");
-      }, 1500);
+      }, 1200);
     } catch {
       setError("Unable to update password. Please request a new reset link.");
     } finally {
@@ -60,7 +118,15 @@ export default function ResetPasswordPage() {
       title="Set a new password"
       subtitle="Choose a strong password for your TraceAI account."
     >
-      {success ? (
+      {checkingRecovery ? (
+        <div className="flex items-center gap-2.5 py-8 text-sm text-[#71717A]">
+          <Loader2
+            className="h-4 w-4 animate-spin text-[#4F46E5]"
+            aria-hidden="true"
+          />
+          <span>Verifying reset link...</span>
+        </div>
+      ) : success ? (
         <div className="space-y-3 rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xs">
           <div className="flex items-start gap-3">
             <CheckCircle2
@@ -76,6 +142,25 @@ export default function ResetPasswordPage() {
               </p>
             </div>
           </div>
+        </div>
+      ) : !hasRecoverySession ? (
+        <div className="space-y-4 rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xs">
+          <div className="flex items-start gap-2.5 text-xs text-red-700">
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span>
+              {error ??
+                "Your password reset link is invalid or has expired. Please request a new one."}
+            </span>
+          </div>
+          <Link
+            href="/forgot-password"
+            className="flex w-full items-center justify-center rounded-lg bg-[#18181B] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+          >
+            Request new reset link
+          </Link>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>

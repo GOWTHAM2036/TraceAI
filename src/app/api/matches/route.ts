@@ -312,6 +312,46 @@ export async function PATCH(request: Request) {
   }
 
   try {
+    const { data: matchRecord } = await supabase
+      .from("potential_matches")
+      .select("id, lost_item_id, found_item_id")
+      .eq("id", body.matchId.trim())
+      .maybeSingle();
+
+    if (!matchRecord) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "NOT_FOUND", message: "Match record not found." },
+        },
+        { status: 404 }
+      );
+    }
+
+    if (user) {
+      const { data: linkedReports } = await supabase
+        .from("reports")
+        .select("id, user_id")
+        .in("id", [matchRecord.lost_item_id, matchRecord.found_item_id]);
+
+      const ownerIds = (linkedReports ?? [])
+        .map((r) => r.user_id as string | null)
+        .filter((id): id is string => Boolean(id));
+
+      if (ownerIds.length > 0 && !ownerIds.includes(user.id)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "FORBIDDEN",
+              message: "You can only update matches involving your own reports.",
+            },
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     const { data, error } = await supabase
       .from("potential_matches")
       .update({ status: body.status })

@@ -108,8 +108,33 @@ export function AppShell({ children }: { children: ReactNode }) {
           return;
         }
 
-        await syncServerSessionCookie(session.access_token);
+        const synced = await syncServerSessionCookie(session.access_token);
         if (!active) return;
+
+        if (!synced) {
+          const { data: refreshed } = await supabase.auth.refreshSession();
+          if (!active) return;
+          if (!refreshed.session) {
+            await supabase.auth.signOut();
+            await syncServerSessionCookie(null);
+            router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
+            return;
+          }
+          const retrySynced = await syncServerSessionCookie(
+            refreshed.session.access_token
+          );
+          if (!active) return;
+          if (!retrySynced) {
+            await supabase.auth.signOut();
+            await syncServerSessionCookie(null);
+            router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
+            return;
+          }
+          setCurrentUser(refreshed.session.user);
+          setAuthChecked(true);
+          return;
+        }
+
         setCurrentUser(session.user);
         setAuthChecked(true);
       } catch {

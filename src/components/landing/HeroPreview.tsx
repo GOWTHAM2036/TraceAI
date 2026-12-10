@@ -120,7 +120,7 @@ export function HeroPreview() {
           aria-label="Example AI match score"
         >
           <div
-            className="h-full rounded-full bg-[#4F46E5] transition-[width] duration-75 ease-out"
+            className="h-full rounded-full bg-[#4F46E5]"
             style={{ width: `${score}%` }}
           />
         </div>
@@ -170,9 +170,15 @@ export function HeroPreview() {
       </div>
 
       {/* Interactive Tabs for Evidence vs Verification */}
-      <div className="flex border-b border-[#E4E4E7] px-4">
+      <div
+        role="tablist"
+        aria-label="Investigation details"
+        className="flex border-b border-[#E4E4E7] px-4"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "evidence"}
           onClick={() => setActiveTab("evidence")}
           className={`-mb-px border-b-2 py-2.5 pr-4 text-xs font-medium transition-colors ${
             activeTab === "evidence"
@@ -184,6 +190,8 @@ export function HeroPreview() {
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "verification"}
           onClick={() => setActiveTab("verification")}
           className={`-mb-px border-b-2 px-4 py-2.5 text-xs font-medium transition-colors ${
             activeTab === "verification"

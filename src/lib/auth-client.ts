@@ -1,18 +1,20 @@
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
-export async function syncServerSessionCookie(accessToken: string | null): Promise<void> {
+export async function syncServerSessionCookie(accessToken: string | null): Promise<boolean> {
   try {
     if (accessToken) {
-      await fetch("/api/auth/session", {
+      const res = await fetch("/api/auth/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ accessToken }),
       });
+      return res.ok;
     } else {
-      await fetch("/api/auth/session", { method: "DELETE" });
+      const res = await fetch("/api/auth/session", { method: "DELETE" });
+      return res.ok;
     }
   } catch {
-    // Best-effort cookie sync
+    return false;
   }
 }
 
