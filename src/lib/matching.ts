@@ -11,6 +11,7 @@ import type {
   PotentialMatch,
   ReportStatus,
   ReportType,
+  VisualAnalysisResult,
 } from "@/types/traceai";
 
 export interface ReportMatchRow {
@@ -22,6 +23,7 @@ export interface ReportMatchRow {
   color: string | null;
   brand: string | null;
   distinctive_features: string[] | null;
+  visual_analysis?: VisualAnalysisResult | null;
   location_area: string;
   location_landmark: string | null;
   occurred_at: string;
@@ -165,10 +167,17 @@ export function shortlistOppositeCandidates(
       }
     }
 
-    // 6. Title, description & distinctive features overlap
+    // 6. Title, description, visual evidence & distinctive features overlap
+    const targetVisual = target.visual_analysis
+      ? `${target.visual_analysis.summary ?? ""} ${(target.visual_analysis.visibleFeatures ?? []).join(" ")}`
+      : "";
+    const candidateVisual = candidate.visual_analysis
+      ? `${candidate.visual_analysis.summary ?? ""} ${(candidate.visual_analysis.visibleFeatures ?? []).join(" ")}`
+      : "";
+
     const textOverlap = tokenOverlapRatio(
-      `${target.title} ${target.description} ${targetFeatures.join(" ")}`,
-      `${candidate.title} ${candidate.description} ${(candidate.distinctive_features ?? []).join(" ")}`
+      `${target.title} ${target.description} ${targetFeatures.join(" ")} ${targetVisual}`,
+      `${candidate.title} ${candidate.description} ${(candidate.distinctive_features ?? []).join(" ")} ${candidateVisual}`
     );
     if (textOverlap >= 0.2) {
       const textPoints = Math.min(22, Math.round(textOverlap * 35));
@@ -194,15 +203,23 @@ export function shortlistOppositeCandidates(
 }
 
 function toMatchCandidateInput(row: ReportMatchRow): MatchCandidateInput {
+  const visualFeatures = row.visual_analysis?.visibleFeatures ?? [];
+  const combinedFeatures = Array.from(
+    new Set([...(row.distinctive_features ?? []), ...visualFeatures])
+  );
+  const visualNote = row.visual_analysis?.summary
+    ? ` [Visual evidence: ${row.visual_analysis.summary}]`
+    : "";
+
   return {
     id: row.id,
     reportType: row.report_type,
     title: row.title,
-    description: row.description,
+    description: `${row.description}${visualNote}`,
     category: row.category,
-    color: row.color ?? undefined,
-    brand: row.brand ?? undefined,
-    distinctiveFeatures: row.distinctive_features ?? [],
+    color: row.color ?? (row.visual_analysis?.color || undefined),
+    brand: row.brand ?? (row.visual_analysis?.brand || undefined),
+    distinctiveFeatures: combinedFeatures,
     locationArea: row.location_area,
     locationLandmark: row.location_landmark ?? undefined,
     occurredAt: row.occurred_at,
@@ -368,15 +385,34 @@ export async function runAutomaticMatchingForReport(
   const oppositeType: ReportType =
     target.report_type === "lost" ? "found" : "lost";
 
-  const { data: poolData, error: poolErr } = await supabase
+  let poolData: unknown[] | null = null;
+  let poolErr: { message: string } | null = null;
+
+  const fullPoolRes = await supabase
     .from("reports")
     .select(
-      "id, report_type, title, description, category, color, brand, distinctive_features, location_area, location_landmark, occurred_at, status"
+      "id, report_type, title, description, category, color, brand, distinctive_features, visual_analysis, location_area, location_landmark, occurred_at, status"
     )
     .eq("report_type", oppositeType)
     .in("status", ["open", "investigating", "matched"])
     .order("created_at", { ascending: false })
     .limit(60);
+
+  if (fullPoolRes.error) {
+    const fallbackRes = await supabase
+      .from("reports")
+      .select(
+        "id, report_type, title, description, category, color, brand, distinctive_features, location_area, location_landmark, occurred_at, status"
+      )
+      .eq("report_type", oppositeType)
+      .in("status", ["open", "investigating", "matched"])
+      .order("created_at", { ascending: false })
+      .limit(60);
+    poolData = fallbackRes.data;
+    poolErr = fallbackRes.error;
+  } else {
+    poolData = fullPoolRes.data;
+  }
 
   if (poolErr || !Array.isArray(poolData) || poolData.length === 0) {
     return {
@@ -430,6 +466,12 @@ export async function runAutomaticMatchingForReport(
         target.color ? `Color: ${target.color}` : "",
         target.distinctive_features?.length
           ? `Distinctive Features: ${target.distinctive_features.join(", ")}`
+          : "",
+        target.visual_analysis?.visibleFeatures?.length
+          ? `Visual Features: ${target.visual_analysis.visibleFeatures.join(", ")}`
+          : "",
+        target.visual_analysis?.summary
+          ? `Visual Summary: ${target.visual_analysis.summary}`
           : "",
         `Location: ${target.location_area}${target.location_landmark ? ` (${target.location_landmark})` : ""}`,
         `Occurred At: ${target.occurred_at}`,

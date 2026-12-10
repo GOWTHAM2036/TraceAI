@@ -124,6 +124,20 @@ export async function POST(request: Request) {
       );
     }
 
+    if (foundRow.report_type !== "found") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "INVALID_REPORT_TYPE",
+            message:
+              "Ownership verification questions can only be generated against a found-item report.",
+          },
+        } satisfies ApiResponse<null>,
+        { status: 400 }
+      );
+    }
+
     const ctx: FoundItemVerificationContext = {
       id: foundRow.id as string,
       title: foundRow.title as string,

@@ -162,6 +162,19 @@ export async function POST(request: Request) {
     );
   }
 
+  if (body.claimId && body.claimId.trim() !== tokenPayload.claimId) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: "CLAIM_ID_MISMATCH",
+          message: "Claim ID does not match the signed challenge session.",
+        },
+      } satisfies ApiResponse<null>,
+      { status: 403 }
+    );
+  }
+
   if (!body.claimantName?.trim() || !body.claimantContact?.trim()) {
     return NextResponse.json(
       {

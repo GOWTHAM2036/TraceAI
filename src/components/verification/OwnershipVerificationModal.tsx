@@ -394,6 +394,13 @@ export function OwnershipVerificationModal({
                   <UserCheck className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
                   Human Custodian Confirmation Required
                 </div>
+                {assessment.verdict === "insufficient_evidence" ? (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+                    Warning: Claimant answers scored below the evidence threshold (
+                    {assessment.assessmentScore}%). Verify physical ID or additional
+                    proof in person before authorizing recovery.
+                  </div>
+                ) : null}
                 <p className="text-xs text-amber-900/90">
                   AI assessment is advisory only. A human custodian or finder must
                   confirm identity before marking this item as recovered.

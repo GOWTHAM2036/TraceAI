@@ -114,6 +114,7 @@ export async function POST(request: Request) {
   let candidates: MatchCandidateInput[] = Array.isArray(payload.candidates)
     ? payload.candidates
     : [];
+  let targetReportType: "lost" | "found" | undefined;
 
   const supabase = createSupabaseServerClient();
 
@@ -134,11 +135,25 @@ export async function POST(request: Request) {
         );
 
         const rows = data as ReportMatchRow[];
-        const targetRow = payload.targetReportId
+        let targetRow = payload.targetReportId
           ? rows.find((r) => r.id === payload.targetReportId)
           : undefined;
 
+        if (payload.targetReportId && !targetRow) {
+          const { data: fetchedTarget } = await supabase
+            .from("reports")
+            .select(
+              "id, report_type, title, description, category, color, brand, distinctive_features, location_area, location_landmark, occurred_at, status"
+            )
+            .eq("id", payload.targetReportId)
+            .maybeSingle();
+          if (fetchedTarget) {
+            targetRow = fetchedTarget as ReportMatchRow;
+          }
+        }
+
         if (targetRow) {
+          targetReportType = targetRow.report_type;
           const shortlisted = shortlistOppositeCandidates(targetRow, rows, 8);
           if (shortlisted.length > 0) {
             candidates = shortlisted.map((s) => ({
@@ -221,6 +236,7 @@ export async function POST(request: Request) {
     const result: InvestigationResult = {
       id,
       targetReportId: payload.targetReportId,
+      targetReportType,
       querySummary: query,
       summary: analysis.summary,
       candidates: analysis.candidates,

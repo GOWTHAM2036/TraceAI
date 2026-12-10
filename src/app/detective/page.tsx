@@ -478,6 +478,26 @@ function DetectiveWorkspace({
                     const isRealReport =
                       cand.candidateReportId &&
                       !cand.candidateReportId.startsWith("manual-");
+                    const canVerify =
+                      isRealReport &&
+                      (cand.reportType === "found" ||
+                        (cand.reportType === "lost" &&
+                          result.targetReportType === "found" &&
+                          Boolean(result.targetReportId)) ||
+                        (!cand.reportType && result.targetReportType !== "found"));
+
+                    const resolvedFoundId =
+                      cand.reportType === "lost" && result.targetReportType === "found"
+                        ? result.targetReportId ?? cand.candidateReportId
+                        : cand.candidateReportId;
+                    const resolvedLostId =
+                      cand.reportType === "lost"
+                        ? cand.candidateReportId
+                        : result.targetReportId ?? targetReportId;
+                    const resolvedFoundTitle =
+                      cand.reportType === "lost" && result.targetReportType === "found"
+                        ? result.querySummary
+                        : cand.title;
 
                     return (
                       <Card
@@ -592,15 +612,15 @@ function DetectiveWorkspace({
                               {cand.recommendedAction ??
                                 "Run ownership verification questions before handover."}
                             </p>
-                            {isRealReport ? (
+                            {canVerify ? (
                               <Button
                                 type="button"
                                 size="sm"
                                 onClick={() =>
                                   setVerifyTarget({
-                                    foundReportId: cand.candidateReportId,
-                                    foundItemTitle: cand.title,
-                                    lostReportId: targetReportId,
+                                    foundReportId: resolvedFoundId,
+                                    foundItemTitle: resolvedFoundTitle,
+                                    lostReportId: resolvedLostId,
                                   })
                                 }
                               >

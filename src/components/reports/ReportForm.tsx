@@ -177,6 +177,7 @@ export function ReportForm({ reportType }: ReportFormProps) {
   const [visualAnalysis, setVisualAnalysis] =
     useState<VisualAnalysisResult | null>(null);
   const [visualDraftFeatures, setVisualDraftFeatures] = useState<string[]>([]);
+  const [visualFeatureInput, setVisualFeatureInput] = useState("");
   const [visualApplied, setVisualApplied] = useState(false);
   const [visualError, setVisualError] = useState<string | null>(null);
 
@@ -258,17 +259,17 @@ export function ReportForm({ reportType }: ReportFormProps) {
 
   function applyVisualEvidenceToForm() {
     if (!visualAnalysis) return;
-    if (!title.trim() && visualAnalysis.title) {
-      setTitle(visualAnalysis.title);
+    if (visualAnalysis.title.trim()) {
+      setTitle(visualAnalysis.title.trim());
     }
     if (visualAnalysis.category) {
       setCategory(visualAnalysis.category);
     }
-    if (!color.trim() && visualAnalysis.color) {
-      setColor(visualAnalysis.color);
+    if (visualAnalysis.color.trim()) {
+      setColor(visualAnalysis.color.trim());
     }
-    if (!brand.trim() && visualAnalysis.brand) {
-      setBrand(visualAnalysis.brand);
+    if (visualAnalysis.brand.trim()) {
+      setBrand(visualAnalysis.brand.trim());
     }
     if (visualDraftFeatures.length > 0) {
       setFeatureTags((prev) => {
@@ -630,6 +631,8 @@ export function ReportForm({ reportType }: ReportFormProps) {
                         setPhotoPreview(null);
                         setVisualAnalysis(null);
                         setVisualDraftFeatures([]);
+                        setVisualFeatureInput("");
+                        setVisualApplied(false);
                         setVisualError(null);
                         if (fileInputRef.current) fileInputRef.current.value = "";
                       }}
@@ -676,50 +679,120 @@ export function ReportForm({ reportType }: ReportFormProps) {
                       </div>
                     ) : null}
 
-                    <div className="grid gap-2 text-[11px] text-zinc-700 sm:grid-cols-3">
-                      <p>
-                        <span className="font-semibold">Suggested Title:</span>{" "}
-                        {visualAnalysis.title}
-                      </p>
-                      <p>
-                        <span className="font-semibold">Visible Color:</span>{" "}
-                        {visualAnalysis.color || "Not clear"}
-                      </p>
-                      <p>
-                        <span className="font-semibold">Visible Brand:</span>{" "}
-                        {visualAnalysis.brand || "Not legible"}
-                      </p>
+                    <div className="grid gap-2 text-[11px] text-zinc-700 sm:grid-cols-2 lg:grid-cols-4">
+                      <label className="block">
+                        <span className="font-semibold text-zinc-700">Suggested Title</span>
+                        <input
+                          type="text"
+                          value={visualAnalysis.title}
+                          onChange={(e) =>
+                            setVisualAnalysis((prev) =>
+                              prev ? { ...prev, title: e.target.value } : prev
+                            )
+                          }
+                          className="mt-1 block w-full rounded border border-[#E5E7EB] bg-zinc-50/50 px-2 py-1 text-xs text-zinc-900 focus:border-[#6366F1] focus:bg-white focus:outline-none"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="font-semibold text-zinc-700">Category</span>
+                        <select
+                          value={visualAnalysis.category}
+                          onChange={(e) =>
+                            setVisualAnalysis((prev) =>
+                              prev
+                                ? { ...prev, category: e.target.value as ItemCategory }
+                                : prev
+                            )
+                          }
+                          className="mt-1 block w-full rounded border border-[#E5E7EB] bg-zinc-50/50 px-2 py-1 text-xs text-zinc-900 focus:border-[#6366F1] focus:bg-white focus:outline-none"
+                        >
+                          {ITEM_CATEGORIES.map((cat) => (
+                            <option key={cat.value} value={cat.value}>
+                              {cat.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="font-semibold text-zinc-700">Visible Color</span>
+                        <input
+                          type="text"
+                          value={visualAnalysis.color}
+                          placeholder="Not clear"
+                          onChange={(e) =>
+                            setVisualAnalysis((prev) =>
+                              prev ? { ...prev, color: e.target.value } : prev
+                            )
+                          }
+                          className="mt-1 block w-full rounded border border-[#E5E7EB] bg-zinc-50/50 px-2 py-1 text-xs text-zinc-900 focus:border-[#6366F1] focus:bg-white focus:outline-none"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="font-semibold text-zinc-700">Visible Brand</span>
+                        <input
+                          type="text"
+                          value={visualAnalysis.brand}
+                          placeholder="Not legible"
+                          onChange={(e) =>
+                            setVisualAnalysis((prev) =>
+                              prev ? { ...prev, brand: e.target.value } : prev
+                            )
+                          }
+                          className="mt-1 block w-full rounded border border-[#E5E7EB] bg-zinc-50/50 px-2 py-1 text-xs text-zinc-900 focus:border-[#6366F1] focus:bg-white focus:outline-none"
+                        />
+                      </label>
                     </div>
 
-                    {visualDraftFeatures.length > 0 ? (
-                      <div>
-                        <p className="mb-1 text-[11px] font-medium text-zinc-600">
-                          Visible Characteristics (click &times; to remove any inaccurate tag):
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {visualDraftFeatures.map((feat) => (
-                            <span
-                              key={feat}
-                              className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-[#EEF2FF] px-2.5 py-0.5 text-[11px] font-medium text-indigo-800"
+                    <div>
+                      <p className="mb-1 text-[11px] font-medium text-zinc-600">
+                        Visible Characteristics (review, remove inaccurate tags, or add missed details):
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {visualDraftFeatures.map((feat) => (
+                          <span
+                            key={feat}
+                            className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-[#EEF2FF] px-2.5 py-0.5 text-[11px] font-medium text-indigo-800"
+                          >
+                            {feat}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVisualDraftFeatures((prev) =>
+                                  prev.filter((x) => x !== feat)
+                                )
+                              }
+                              aria-label={`Remove visual feature ${feat}`}
+                              className="rounded-full p-0.5 hover:bg-indigo-200/70"
                             >
-                              {feat}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setVisualDraftFeatures((prev) =>
-                                    prev.filter((x) => x !== feat)
-                                  )
-                                }
-                                aria-label={`Remove visual feature ${feat}`}
-                                className="rounded-full p-0.5 hover:bg-indigo-200/70"
-                              >
-                                <X className="h-2.5 w-2.5" aria-hidden="true" />
-                              </button>
-                            </span>
-                          ))}
-                        </div>
+                              <X className="h-2.5 w-2.5" aria-hidden="true" />
+                            </button>
+                          </span>
+                        ))}
+                        <input
+                          type="text"
+                          value={visualFeatureInput}
+                          onChange={(e) => setVisualFeatureInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === ",") {
+                              e.preventDefault();
+                              const cleaned = visualFeatureInput.trim().replace(/,+$/, "");
+                              if (
+                                cleaned &&
+                                !visualDraftFeatures.some(
+                                  (x) => x.toLowerCase() === cleaned.toLowerCase()
+                                )
+                              ) {
+                                setVisualDraftFeatures((prev) => [...prev, cleaned]);
+                              }
+                              setVisualFeatureInput("");
+                            }
+                          }}
+                          placeholder="+ Add visible feature"
+                          aria-label="Add visible feature"
+                          className="min-w-32 rounded border border-[#E5E7EB] bg-zinc-50/50 px-2 py-0.5 text-[11px] text-zinc-900 placeholder:text-zinc-400 focus:border-[#6366F1] focus:bg-white focus:outline-none"
+                        />
                       </div>
-                    ) : null}
+                    </div>
 
                     <p className="text-[11px] text-zinc-500">
                       {visualAnalysis.confidenceNote}

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ITEM_CATEGORIES } from "@/lib/constants";
+import { getServerEnv } from "@/lib/env";
 import {
   runAutomaticMatchingForReport,
   type ReportMatchRow,
@@ -273,7 +274,7 @@ export async function POST(request: Request) {
             { status: 400 }
           );
         }
-        if (u.length > 2_800_000) {
+        if (u.length > 4_200_000) {
           return NextResponse.json(
             {
               success: false,
@@ -572,6 +573,22 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const { supabaseServiceRoleKey } = getServerEnv();
+  const adminHeader = request.headers.get("x-admin-key")?.trim() ?? "";
+
+  if (!supabaseServiceRoleKey || adminHeader !== supabaseServiceRoleKey) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Administrator authorization is required to delete reports.",
+        },
+      },
+      { status: 401 }
+    );
+  }
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {

@@ -97,6 +97,34 @@ export async function POST(request: Request) {
   const confirmedBy = body.confirmedBy.trim();
 
   try {
+    // Prevent replaying an already finalized ownership claim if ownership_claims table exists
+    try {
+      const { data: existingClaim } = await supabase
+        .from("ownership_claims")
+        .select("status")
+        .eq("id", tokenPayload.claimId)
+        .maybeSingle();
+
+      if (
+        existingClaim &&
+        (existingClaim.status === "confirmed_recovered" ||
+          existingClaim.status === "rejected")
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "CLAIM_ALREADY_FINALIZED",
+              message: `This ownership claim has already been finalized (${existingClaim.status}).`,
+            },
+          } satisfies ApiResponse<null>,
+          { status: 409 }
+        );
+      }
+    } catch {
+      // Ignore if ownership_claims table not migrated yet
+    }
+
     let handoverLocation: string | undefined;
     let releasedContact: string | undefined;
 

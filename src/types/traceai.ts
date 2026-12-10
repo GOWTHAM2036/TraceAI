@@ -147,6 +147,7 @@ export interface CreateReportResponse {
 
 export interface InvestigationCandidate {
   candidateReportId: string;
+  reportType?: ReportType;
   title: string;
   score: number;
   confidence: MatchConfidence;
@@ -160,6 +161,7 @@ export interface InvestigationCandidate {
 export interface InvestigationResult {
   id: string;
   targetReportId?: string;
+  targetReportType?: ReportType;
   querySummary: string;
   summary: string;
   candidates: InvestigationCandidate[];

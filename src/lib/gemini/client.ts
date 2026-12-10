@@ -231,6 +231,10 @@ export async function runSemanticMatchAnalysis(
     recommendedNextSteps?: string[];
   };
 
+  const candidateTypeMap = new Map(
+    candidates.map((cand) => [cand.id, cand.reportType])
+  );
+
   const normalizedCandidates: InvestigationCandidate[] = (
     parsed.candidates ?? []
   )
@@ -245,6 +249,7 @@ export async function runSemanticMatchAnalysis(
 
       return {
         candidateReportId: c.candidateReportId,
+        reportType: candidateTypeMap.get(c.candidateReportId),
         title: c.title,
         score: clampedScore,
         confidence,
