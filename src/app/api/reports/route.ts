@@ -32,6 +32,34 @@ interface DbReportRow {
   updated_at: string;
 }
 
+const NETWORK_UNREACHABLE_MESSAGE =
+  "Unable to reach the database service from this network. Please check your internet connection or try again from the deployed app.";
+
+function formatDatabaseError(message: string): {
+  status: number;
+  code: string;
+  message: string;
+} {
+  const lower = message.toLowerCase();
+  if (
+    lower.includes("fetch failed") ||
+    lower.includes("econnreset") ||
+    lower.includes("enotfound") ||
+    lower.includes("etimedout")
+  ) {
+    return {
+      status: 502,
+      code: "SUPABASE_UNREACHABLE",
+      message: NETWORK_UNREACHABLE_MESSAGE,
+    };
+  }
+  return {
+    status: 500,
+    code: "DATABASE_ERROR",
+    message,
+  };
+}
+
 const VALID_CATEGORIES = new Set(ITEM_CATEGORIES.map((c) => c.value));
 
 function mapDbRowToReport(row: DbReportRow): ItemReport {
@@ -94,26 +122,28 @@ export async function GET() {
       .limit(50);
 
     if (error) {
+      const formatted = formatDatabaseError(error.message);
       return NextResponse.json(
         {
           success: false,
-          error: { code: "DATABASE_ERROR", message: error.message },
+          error: { code: formatted.code, message: formatted.message },
         },
-        { status: 500 }
+        { status: formatted.status }
       );
     }
 
     const mapped = ((data ?? []) as DbReportRow[]).map(mapDbRowToReport);
     return NextResponse.json({ success: true, data: mapped });
   } catch (err) {
-    const message =
+    const rawMessage =
       err instanceof Error ? err.message : "Failed to reach Supabase.";
+    const formatted = formatDatabaseError(rawMessage);
     return NextResponse.json(
       {
         success: false,
-        error: { code: "SUPABASE_UNREACHABLE", message },
+        error: { code: formatted.code, message: formatted.message },
       },
-      { status: 502 }
+      { status: formatted.status }
     );
   }
 }
@@ -228,12 +258,13 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
+      const formatted = formatDatabaseError(error.message);
       return NextResponse.json(
         {
           success: false,
-          error: { code: "DATABASE_ERROR", message: error.message },
+          error: { code: formatted.code, message: formatted.message },
         },
-        { status: 500 }
+        { status: formatted.status }
       );
     }
 
@@ -242,14 +273,15 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (err) {
-    const message =
+    const rawMessage =
       err instanceof Error ? err.message : "Failed to reach Supabase.";
+    const formatted = formatDatabaseError(rawMessage);
     return NextResponse.json(
       {
         success: false,
-        error: { code: "SUPABASE_UNREACHABLE", message },
+        error: { code: formatted.code, message: formatted.message },
       },
-      { status: 502 }
+      { status: formatted.status }
     );
   }
 }
